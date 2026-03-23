@@ -79,7 +79,7 @@
             <dependency>
                 <groupId>org.jenkins-ci.plugins</groupId>
                 <artifactId>credentials</artifactId>
-                <version>1480.v2246fd131e83</version>
+                <version>1496.vf6821f162d4e</version>
             </dependency>
         </dependencies>
     </dependencyManagement>
