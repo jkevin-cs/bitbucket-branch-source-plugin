@@ -1,0 +1,89 @@
+{
+    "push": {
+        "changes": [
+            {
+                "old": null,
+                "new": {
+                    "name": "feature/mixed",
+                    "target": {
+                        "type": "commit",
+                        "hash": "aaa111aaa111aaa111aaa111aaa111aaa111aaa1",
+                        "date": "2025-03-01T10:00:00+00:00",
+                        "author": {
+                            "type": "author",
+                            "raw": "Test User <test@example.com>"
+                        },
+                        "message": "branch commit",
+                        "links": {
+                            "self": { "href": "https://api.bitbucket.org/2.0/repositories/amuniz/test-repos/commit/aaa111" },
+                            "html": { "href": "https://bitbucket.org/amuniz/test-repos/commits/aaa111" }
+                        },
+                        "parents": []
+                    },
+                    "links": {
+                        "self": { "href": "https://api.bitbucket.org/2.0/repositories/amuniz/test-repos/refs/branches/feature/mixed" }
+                    },
+                    "type": "branch"
+                },
+                "truncated": false,
+                "created": true,
+                "forced": false,
+                "closed": false,
+                "links": {},
+                "commits": []
+            },
+            {
+                "old": null,
+                "new": {
+                    "name": "v1.0.0",
+                    "target": {
+                        "type": "commit",
+                        "hash": "bbb222bbb222bbb222bbb222bbb222bbb222bbb2",
+                        "date": "2025-03-01T10:00:00+00:00",
+                        "author": {
+                            "type": "author",
+                            "raw": "Test User <test@example.com>"
+                        },
+                        "message": "tag commit",
+                        "links": {
+                            "self": { "href": "https://api.bitbucket.org/2.0/repositories/amuniz/test-repos/commit/bbb222" },
+                            "html": { "href": "https://bitbucket.org/amuniz/test-repos/commits/bbb222" }
+                        },
+                        "parents": []
+                    },
+                    "links": {
+                        "self": { "href": "https://api.bitbucket.org/2.0/repositories/amuniz/test-repos/refs/tags/v1.0.0" }
+                    },
+                    "type": "tag"
+                },
+                "truncated": false,
+                "created": true,
+                "forced": false,
+                "closed": false,
+                "links": {},
+                "commits": []
+            }
+        ]
+    },
+    "actor": {
+        "display_name": "Test User",
+        "type": "user",
+        "uuid": "{00000000-0000-0000-0000-000000000001}"
+    },
+    "repository": {
+        "scm": "git",
+        "name": "test-repos",
+        "full_name": "amuniz/test-repos",
+        "owner": {
+            "display_name": "AMUNIZ",
+            "username": "amuniz",
+            "type": "user",
+            "uuid": "{00000000-0000-0000-0000-000000000002}"
+        },
+        "is_private": true,
+        "links": {
+            "self": [{ "href": "https://api.bitbucket.org/2.0/repositories/amuniz/test-repos" }],
+            "html": { "href": "https://bitbucket.org/amuniz/test-repos" }
+        }
+    }
+}

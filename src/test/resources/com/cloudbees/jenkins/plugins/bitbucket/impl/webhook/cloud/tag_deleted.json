@@ -1,0 +1,58 @@
+{
+    "push": {
+        "changes": [
+            {
+                "old": {
+                    "name": "v0.9.0",
+                    "target": {
+                        "type": "commit",
+                        "hash": "ddd444ddd444ddd444ddd444ddd444ddd444ddd4",
+                        "date": "2025-02-10T12:00:00+00:00",
+                        "author": {
+                            "type": "author",
+                            "raw": "Test User <test@example.com>"
+                        },
+                        "message": "tagged commit",
+                        "links": {
+                            "self": { "href": "https://api.bitbucket.org/2.0/repositories/amuniz/test-repos/commit/ddd444" },
+                            "html": { "href": "https://bitbucket.org/amuniz/test-repos/commits/ddd444" }
+                        },
+                        "parents": []
+                    },
+                    "links": {
+                        "self": { "href": "https://api.bitbucket.org/2.0/repositories/amuniz/test-repos/refs/tags/v0.9.0" }
+                    },
+                    "type": "tag"
+                },
+                "new": null,
+                "truncated": false,
+                "created": false,
+                "forced": false,
+                "closed": true,
+                "links": {},
+                "commits": []
+            }
+        ]
+    },
+    "actor": {
+        "display_name": "Test User",
+        "type": "user",
+        "uuid": "{00000000-0000-0000-0000-000000000001}"
+    },
+    "repository": {
+        "scm": "git",
+        "name": "test-repos",
+        "full_name": "amuniz/test-repos",
+        "owner": {
+            "display_name": "AMUNIZ",
+            "username": "amuniz",
+            "type": "user",
+            "uuid": "{00000000-0000-0000-0000-000000000002}"
+        },
+        "is_private": true,
+        "links": {
+            "self": [{ "href": "https://api.bitbucket.org/2.0/repositories/amuniz/test-repos" }],
+            "html": { "href": "https://bitbucket.org/amuniz/test-repos" }
+        }
+    }
+}
