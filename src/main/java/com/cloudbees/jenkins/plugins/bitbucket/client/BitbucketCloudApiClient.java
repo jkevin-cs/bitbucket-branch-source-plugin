@@ -199,6 +199,51 @@ public class BitbucketCloudApiClient extends AbstractBitbucketApi implements Bit
     }
 
     /**
+     * Returns pull requests where the given branch is the source (outgoing PRs)
+     * or the destination (incoming PRs).
+     * <p>
+     * Uses the Bitbucket Cloud API query parameter to filter server-side,
+     * avoiding the need to fetch all open PRs and filter client-side.
+     *
+     * @param branchName the branch name to filter by
+     * @return filtered pull requests related to the given branch
+     * @throws IOException if there is a communication error
+     * @since TODO
+     */
+    @NonNull
+    public List<BitbucketCloudPullRequest> getPullRequestsByBranch(@NonNull String branchName) throws IOException {
+        int pageLen = 50;
+        // Fetch PRs where this branch is the source (outgoing)
+        String sourceUrl = UriTemplate.fromTemplate(REPO_URL_TEMPLATE + "/pullrequests{?q,page,pagelen}")
+                .set("owner", owner)
+                .set("repo", repositoryName)
+                .set("q", "source.branch.name=\"" + branchName + "\"")
+                .set("pagelen", pageLen)
+                .expand();
+        List<BitbucketCloudPullRequest> pullRequests = getPagedRequest(sourceUrl, BitbucketCloudPullRequest.class);
+
+        // Fetch PRs where this branch is the destination (incoming)
+        String destUrl = UriTemplate.fromTemplate(REPO_URL_TEMPLATE + "/pullrequests{?q,page,pagelen}")
+                .set("owner", owner)
+                .set("repo", repositoryName)
+                .set("q", "destination.branch.name=\"" + branchName + "\"")
+                .set("pagelen", pageLen)
+                .expand();
+        for (BitbucketCloudPullRequest pr : getPagedRequest(destUrl, BitbucketCloudPullRequest.class)) {
+            // Deduplicate: a PR could theoretically have same source and destination branch name
+            if (pullRequests.stream().noneMatch(existing -> existing.getId().equals(pr.getId()))) {
+                pullRequests.add(pr);
+            }
+        }
+
+        pullRequests.removeIf(this::shouldIgnore);
+        for (BitbucketCloudPullRequest pullRequest : pullRequests) {
+            setupClosureForPRBranch(pullRequest);
+        }
+        return pullRequests;
+    }
+
+    /**
      * PRs with missing source / destination branch are invalid and should be ignored.
      *
      * @param pr a {@link BitbucketPullRequest}

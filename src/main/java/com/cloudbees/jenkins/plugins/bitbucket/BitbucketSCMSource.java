@@ -37,6 +37,7 @@ import com.cloudbees.jenkins.plugins.bitbucket.api.BitbucketPullRequest;
 import com.cloudbees.jenkins.plugins.bitbucket.api.BitbucketRepository;
 import com.cloudbees.jenkins.plugins.bitbucket.api.BitbucketRequestException;
 import com.cloudbees.jenkins.plugins.bitbucket.api.BitbucketTeam;
+import com.cloudbees.jenkins.plugins.bitbucket.api.HasBranchesAndTags;
 import com.cloudbees.jenkins.plugins.bitbucket.api.HasPullRequests;
 import com.cloudbees.jenkins.plugins.bitbucket.api.PullRequestBranchType;
 import com.cloudbees.jenkins.plugins.bitbucket.api.endpoint.BitbucketEndpointProvider;
@@ -358,7 +359,15 @@ public class BitbucketSCMSource extends SCMSource {
             if (request.isFetchPRs() && event instanceof HasPullRequests hasPrEvent) {
                 request.setPullRequests(getBitbucketPullRequestsFromEvent(hasPrEvent, listener));
             }
-            // now server the request
+            if (event instanceof HasBranchesAndTags hasBranchesAndTags) {
+                if (request.isFetchBranches()) {
+                    request.setBranches(hasBranchesAndTags.getBranches(this));
+                }
+                if (request.isFetchTags()) {
+                    request.setTags(hasBranchesAndTags.getTags(this));
+                }
+            }
+            // now serve the request
             if (request.isFetchPRs() && !request.isComplete()) {
                 // Search pull requests
                 retrievePullRequests(request);

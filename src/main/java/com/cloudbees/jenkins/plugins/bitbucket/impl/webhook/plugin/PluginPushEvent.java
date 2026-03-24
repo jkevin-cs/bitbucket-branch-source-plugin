@@ -26,15 +26,28 @@ package com.cloudbees.jenkins.plugins.bitbucket.impl.webhook.plugin;
 import com.cloudbees.jenkins.plugins.bitbucket.BitbucketSCMSource;
 import com.cloudbees.jenkins.plugins.bitbucket.BitbucketTagSCMHead;
 import com.cloudbees.jenkins.plugins.bitbucket.BranchSCMHead;
+import com.cloudbees.jenkins.plugins.bitbucket.api.BitbucketBranch;
+import com.cloudbees.jenkins.plugins.bitbucket.api.BitbucketPullRequest;
 import com.cloudbees.jenkins.plugins.bitbucket.api.BitbucketPushEvent;
 import com.cloudbees.jenkins.plugins.bitbucket.api.BitbucketPushEvent.Reference;
 import com.cloudbees.jenkins.plugins.bitbucket.api.BitbucketPushEvent.Target;
 import com.cloudbees.jenkins.plugins.bitbucket.api.BitbucketRepository;
+import com.cloudbees.jenkins.plugins.bitbucket.api.HasBranchesAndTags;
+import com.cloudbees.jenkins.plugins.bitbucket.api.HasPullRequests;
+import com.cloudbees.jenkins.plugins.bitbucket.client.BitbucketCloudApiClient;
+import com.cloudbees.jenkins.plugins.bitbucket.client.branch.BitbucketCloudBranch;
 import edu.umd.cs.findbugs.annotations.NonNull;
+import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import jenkins.plugins.git.AbstractGitSCMSource;
 import jenkins.scm.api.SCMHead;
 import jenkins.scm.api.SCMRevision;
@@ -42,7 +55,10 @@ import jenkins.scm.api.SCMSource;
 import org.apache.commons.lang3.StringUtils;
 
 @Deprecated(since = "937.0.0")
-final class PluginPushEvent extends AbstractSCMHeadEvent<BitbucketPushEvent> {
+final class PluginPushEvent extends AbstractSCMHeadEvent<BitbucketPushEvent>
+        implements HasPullRequests, HasBranchesAndTags {
+
+    private static final Logger LOGGER = Logger.getLogger(PluginPushEvent.class.getName());
 
     PluginPushEvent(Type type, BitbucketPushEvent payload, String origin) {
         super(type, payload, origin);
@@ -72,21 +88,18 @@ final class PluginPushEvent extends AbstractSCMHeadEvent<BitbucketPushEvent> {
         }
 
         Map<SCMHead, SCMRevision> result = new HashMap<>();
-        for (BitbucketPushEvent.Change change: getPayload().getChanges()) {
+        for (BitbucketPushEvent.Change change : getPayload().getChanges()) {
             if (change.isClosed()) {
                 result.put(new BranchSCMHead(change.getOld().getName()), null);
             } else {
-                // created is true
                 Reference newChange = change.getNew();
                 Target target = newChange.getTarget();
 
-                SCMHead head = null;
+                SCMHead head;
                 String eventType = newChange.getType();
                 if ("tag".equals(eventType)) {
-                    // for BB Cloud date is valued only in case of annotated tag
                     Date tagDate = newChange.getDate() != null ? newChange.getDate() : target.getDate();
                     if (tagDate == null) {
-                        // fall back to the jenkins time when the request is processed
                         tagDate = new Date();
                     }
                     head = new BitbucketTagSCMHead(newChange.getName(), tagDate.getTime());
@@ -97,6 +110,75 @@ final class PluginPushEvent extends AbstractSCMHeadEvent<BitbucketPushEvent> {
             }
         }
         return result;
+    }
+
+    @Override
+    public Iterable<BitbucketPullRequest> getPullRequests(BitbucketSCMSource src) throws InterruptedException {
+        List<BitbucketPullRequest> result = new ArrayList<>();
+        Set<String> seenPrIds = new HashSet<>();
+
+        for (BitbucketPushEvent.Change change : getPayload().getChanges()) {
+            Reference ref = change.isClosed() ? change.getOld() : change.getNew();
+            if (ref == null || "tag".equals(ref.getType())) {
+                continue;
+            }
+            String branchName = ref.getName();
+            try (BitbucketCloudApiClient client = (BitbucketCloudApiClient) src.buildBitbucketClient()) {
+                for (BitbucketPullRequest pr : client.getPullRequestsByBranch(branchName)) {
+                    if (seenPrIds.add(pr.getId())) {
+                        result.add(pr);
+                    }
+                }
+            } catch (IOException e) {
+                LOGGER.log(Level.WARNING, "Failed to retrieve pull requests for branch {0} from Bitbucket Cloud", branchName);
+                LOGGER.log(Level.WARNING, "Exception details", e);
+            }
+        }
+
+        return result;
+    }
+
+    @Override
+    public Iterable<BitbucketBranch> getBranches(BitbucketSCMSource src) throws InterruptedException {
+        List<BitbucketBranch> branches = new ArrayList<>();
+        for (BitbucketPushEvent.Change change : getPayload().getChanges()) {
+            if (change.isClosed()) {
+                Reference old = change.getOld();
+                if (old != null && !"tag".equals(old.getType())) {
+                    branches.add(new BitbucketCloudBranch(old.getName(), null, 0));
+                }
+            } else {
+                Reference newChange = change.getNew();
+                if (!"tag".equals(newChange.getType())) {
+                    Target target = newChange.getTarget();
+                    long dateMillis = target.getDate() != null ? target.getDate().getTime() : 0;
+                    branches.add(new BitbucketCloudBranch(newChange.getName(), target.getHash(), dateMillis));
+                }
+            }
+        }
+        return branches;
+    }
+
+    @Override
+    public Iterable<BitbucketBranch> getTags(BitbucketSCMSource src) throws InterruptedException {
+        List<BitbucketBranch> tags = new ArrayList<>();
+        for (BitbucketPushEvent.Change change : getPayload().getChanges()) {
+            if (change.isClosed()) {
+                Reference old = change.getOld();
+                if (old != null && "tag".equals(old.getType())) {
+                    tags.add(new BitbucketCloudBranch(old.getName(), null, 0));
+                }
+            } else {
+                Reference newChange = change.getNew();
+                if ("tag".equals(newChange.getType())) {
+                    Target target = newChange.getTarget();
+                    Date tagDate = newChange.getDate() != null ? newChange.getDate() : target.getDate();
+                    long dateMillis = tagDate != null ? tagDate.getTime() : 0;
+                    tags.add(new BitbucketCloudBranch(newChange.getName(), target.getHash(), dateMillis));
+                }
+            }
+        }
+        return tags;
     }
 
     @Override
