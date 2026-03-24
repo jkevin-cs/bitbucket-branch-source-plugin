@@ -28,6 +28,7 @@ import com.cloudbees.jenkins.plugins.bitbucket.api.BitbucketApiFactory;
 import com.cloudbees.jenkins.plugins.bitbucket.api.BitbucketAuthenticator;
 import com.cloudbees.jenkins.plugins.bitbucket.api.BitbucketCloudWorkspace;
 import com.cloudbees.jenkins.plugins.bitbucket.api.BitbucketRepository;
+import com.cloudbees.jenkins.plugins.bitbucket.api.BitbucketRequestException;
 import com.cloudbees.jenkins.plugins.bitbucket.api.BitbucketTeam;
 import com.cloudbees.jenkins.plugins.bitbucket.api.endpoint.BitbucketEndpointProvider;
 import com.cloudbees.jenkins.plugins.bitbucket.client.repository.UserRoleInRepository;
@@ -68,15 +69,19 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import jenkins.authentication.tokens.api.AuthenticationTokens;
 import jenkins.model.Jenkins;
 import jenkins.plugins.git.traits.GitBrowserSCMSourceTrait;
+import jenkins.scm.api.SCMHeadEvent;
 import jenkins.scm.api.SCMNavigator;
 import jenkins.scm.api.SCMNavigatorDescriptor;
 import jenkins.scm.api.SCMNavigatorEvent;
 import jenkins.scm.api.SCMNavigatorOwner;
 import jenkins.scm.api.SCMSource;
 import jenkins.scm.api.SCMSourceCategory;
+import jenkins.scm.api.SCMSourceEvent;
 import jenkins.scm.api.SCMSourceObserver;
 import jenkins.scm.api.SCMSourceOwner;
 import jenkins.scm.api.metadata.ObjectMetadataAction;
@@ -104,6 +109,8 @@ import org.kohsuke.stapler.interceptor.RequirePOST;
 import static com.cloudbees.jenkins.plugins.bitbucket.impl.util.BitbucketApiUtils.getFromBitbucket;
 
 public class BitbucketSCMNavigator extends SCMNavigator {
+
+    private static final Logger LOGGER = Logger.getLogger(BitbucketSCMNavigator.class.getName());
 
     @NonNull
     private String serverUrl;
@@ -289,6 +296,109 @@ public class BitbucketSCMNavigator extends SCMNavigator {
             }
             listener.getLogger().format("%d repositories were processed%n", witness.getCount());
         }
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Overrides the default implementation to fetch only the single repository named in the event,
+     * instead of listing all repositories in the workspace. The default implementation wraps the observer
+     * in a name filter but still calls {@link #visitSources(SCMSourceObserver)} which fetches all repos
+     * via {@code getRepositories()} — the filter only skips processing, not the API call.
+     *
+     * <p>This override creates a {@link BitbucketApi} instance scoped to the specific repository and
+     * calls {@link BitbucketApi#getRepository()} — a single API call instead of paginated listing.
+     * If the single-repo lookup fails (e.g. 404 for a deleted or inaccessible repo), falls back to
+     * the default full-scan behaviour.
+     *
+     * @since TODO
+     */
+    @Override
+    public void visitSources(@NonNull SCMSourceObserver observer, @NonNull SCMHeadEvent<?> event)
+            throws IOException, InterruptedException {
+        String repoName = event.getSourceName();
+        if (!visitSingleSource(observer, repoName)) {
+            super.visitSources(observer, event);
+        }
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * @see #visitSources(SCMSourceObserver, SCMHeadEvent)
+     * @since TODO
+     */
+    @Override
+    public void visitSources(@NonNull SCMSourceObserver observer, @NonNull SCMSourceEvent<?> event)
+            throws IOException, InterruptedException {
+        String repoName = event.getSourceName();
+        if (!visitSingleSource(observer, repoName)) {
+            super.visitSources(observer, event);
+        }
+    }
+
+    /**
+     * Attempts to visit a single repository by name instead of listing all repositories.
+     *
+     * @param observer the observer to notify
+     * @param repoName the repository name to look up
+     * @return {@code true} if the single-repo lookup succeeded and the repo was processed;
+     *         {@code false} if the lookup failed and the caller should fall back to a full scan
+     * @throws InterruptedException if interrupted
+     */
+    private boolean visitSingleSource(@NonNull SCMSourceObserver observer, @NonNull String repoName)
+            throws InterruptedException {
+        if (StringUtils.isBlank(repoName) || StringUtils.isBlank(repoOwner)) {
+            return false;
+        }
+        TaskListener listener = observer.getListener();
+        StandardCredentials credentials = BitbucketCredentialsUtils.lookupCredentials(
+                observer.getContext(),
+                serverUrl,
+                credentialsId,
+                StandardCredentials.class
+        );
+        BitbucketAuthenticator authenticator = AuthenticationTokens.convert(
+                BitbucketAuthenticator.authenticationContext(serverUrl), credentials);
+
+        BitbucketRepository repository;
+        try (BitbucketApi bitbucket = BitbucketApiFactory.newInstance(
+                serverUrl, authenticator, repoOwner, projectKey, repoName)) {
+            repository = bitbucket.getRepository();
+        } catch (BitbucketRequestException e) {
+            // 404 = repo not found or no access; fall back to full scan
+            LOGGER.log(Level.FINE,
+                    "Single-repo lookup failed for {0}/{1} (HTTP {2}), falling back to full scan",
+                    new Object[]{repoOwner, repoName, e.getHttpCode()});
+            return false;
+        } catch (IOException e) {
+            LOGGER.log(Level.FINE, e,
+                    () -> "Single-repo lookup failed for " + repoOwner + "/" + repoName + ", falling back to full scan");
+            return false;
+        }
+
+        listener.getLogger().format("Looking up repository %s/%s (scoped by event)%n", repoOwner, repoName);
+        try (BitbucketSCMNavigatorRequest request = new BitbucketSCMNavigatorContext()
+                .withTraits(traits)
+                .newRequest(this, observer)) {
+            SourceFactory sourceFactory = new SourceFactory(request);
+            WitnessImpl witness = new WitnessImpl(request, listener);
+
+            request.withRepositories(Collections.singletonList(repository));
+            for (BitbucketRepository repo : request.repositories()) {
+                if (request.process(repo.getRepositoryName(), sourceFactory, null, witness)) {
+                    listener.getLogger().format(
+                            "%d repositories were processed (query completed)%n", witness.getCount());
+                }
+            }
+            listener.getLogger().format("%d repositories were processed%n", witness.getCount());
+        } catch (IOException e) {
+            // processing failed; fall back to full scan
+            LOGGER.log(Level.FINE, e,
+                    () -> "Processing single repo " + repoOwner + "/" + repoName + " failed, falling back to full scan");
+            return false;
+        }
+        return true;
     }
 
     @NonNull
