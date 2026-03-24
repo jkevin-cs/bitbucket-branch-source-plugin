@@ -35,14 +35,18 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import hudson.Util;
 import hudson.model.TaskListener;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import jenkins.scm.api.SCMFile.Type;
 import jenkins.scm.api.SCMHead;
 import jenkins.scm.api.SCMHeadObserver;
@@ -60,6 +64,8 @@ import jenkins.scm.api.trait.SCMSourceRequest;
  * @since 2.2.0
  */
 public class BitbucketSCMSourceRequest extends SCMSourceRequest {
+
+    private static final Logger LOGGER = Logger.getLogger(BitbucketSCMSourceRequest.class.getName());
 
     private class BitbucketProbeFactory<I> implements SCMSourceRequest.ProbeLambda<SCMHead, I> {
         private transient final BitbucketApi client;
@@ -506,7 +512,15 @@ public class BitbucketSCMSourceRequest extends SCMSourceRequest {
     @NonNull
     public final Iterable<BitbucketPullRequest> getPullRequests() throws IOException, InterruptedException {
         if (pullRequests == null) {
+            LOGGER.log(Level.FINE, "Fetching ALL pull requests from Bitbucket API (not pre-populated by event)");
             pullRequests = (Iterable<BitbucketPullRequest>) getBitbucketApiClient().getPullRequests();
+            if (LOGGER.isLoggable(Level.FINE)) {
+                LOGGER.log(Level.FINE, "Fetched pull requests from API: {0}", namesFromPRs(pullRequests));
+            }
+        } else {
+            if (LOGGER.isLoggable(Level.FINE)) {
+                LOGGER.log(Level.FINE, "Using pre-populated pull requests (skipped API call): {0}", namesFromPRs(pullRequests));
+            }
         }
         return Util.fixNull(pullRequests);
     }
@@ -554,7 +568,15 @@ public class BitbucketSCMSourceRequest extends SCMSourceRequest {
     @NonNull
     public final Iterable<BitbucketBranch> getBranches() throws IOException, InterruptedException {
         if (branches == null) {
+            LOGGER.log(Level.FINE, "Fetching ALL branches from Bitbucket API (not pre-populated by event)");
             branches = (Iterable<BitbucketBranch>) getBitbucketApiClient().getBranches();
+            if (LOGGER.isLoggable(Level.FINE)) {
+                LOGGER.log(Level.FINE, "Fetched branches from API: {0}", namesFrom(branches));
+            }
+        } else {
+            if (LOGGER.isLoggable(Level.FINE)) {
+                LOGGER.log(Level.FINE, "Using pre-populated branches (skipped API call): {0}", namesFrom(branches));
+            }
         }
         return Util.fixNull(branches);
     }
@@ -580,7 +602,15 @@ public class BitbucketSCMSourceRequest extends SCMSourceRequest {
     @NonNull
     public final Iterable<BitbucketBranch> getTags() throws IOException, InterruptedException {
         if (tags == null) {
+            LOGGER.log(Level.FINE, "Fetching ALL tags from Bitbucket API (not pre-populated by event)");
             tags = (Iterable<BitbucketBranch>) getBitbucketApiClient().getTags();
+            if (LOGGER.isLoggable(Level.FINE)) {
+                LOGGER.log(Level.FINE, "Fetched tags from API: {0}", namesFrom(tags));
+            }
+        } else {
+            if (LOGGER.isLoggable(Level.FINE)) {
+                LOGGER.log(Level.FINE, "Using pre-populated tags (skipped API call): {0}", namesFrom(tags));
+            }
         }
         return Util.fixNull(tags);
     }
@@ -640,5 +670,21 @@ public class BitbucketSCMSourceRequest extends SCMSourceRequest {
     @NonNull
     Witness defaultWitness() {
         return this.new CriteriaWitness();
+    }
+
+    private static String namesFrom(Iterable<BitbucketBranch> items) {
+        List<String> names = new ArrayList<>();
+        for (BitbucketBranch b : items) {
+            names.add(b.getName());
+        }
+        return names.toString();
+    }
+
+    private static String namesFromPRs(Iterable<BitbucketPullRequest> items) {
+        List<String> names = new ArrayList<>();
+        for (BitbucketPullRequest pr : items) {
+            names.add("PR#" + pr.getId() + "(" + pr.getSource().getBranch().getName() + ")");
+        }
+        return names.toString();
     }
 }
